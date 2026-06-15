@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="fa">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>مدار های الکتریکی و الکترونیکی</title>
+    <style>
+        :root {
+            --bg: #1a1a2e;
+            --canvas-bg: #16213e;
+            --shadow: #0f3460;
+            --btn-bg: #e94560;
+            --btn-shadow: #a6324a;
+            --text: #eee;
+            --info: #ccc;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: var(--text);
+            padding: 10px;
+            overflow: hidden;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .canvas-wrapper {
+            width: 100%;
+            max-width: 700px;
+            aspect-ratio: 7 / 4;
+            /* نسبت 700:400 */
+            margin-bottom: 12px;
+            flex-shrink: 0;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: var(--canvas-bg);
+            border-radius: 16px;
+            box-shadow: 0 0 25px var(--shadow);
+            touch-action: manipulation;
+        }
+
+        button {
+            padding: 14px 36px;
+            font-size: clamp(16px, 3.5vw, 22px);
+            font-weight: bold;
+            background: var(--btn-bg);
+            border: none;
+            border-radius: 12px;
+            color: white;
+            cursor: pointer;
+            box-shadow: 0 5px var(--btn-shadow);
+            transition: 0.12s;
+            letter-spacing: 1px;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+            min-height: 48px;
+            min-width: 180px;
+            flex-shrink: 0;
+        }
+
+        button:active {
+            background: #a6324a;
+            box-shadow: 0 2px #6e1f31;
+            transform: translateY(3px);
+        }
+
+        .info {
+            margin-top: 10px;
+            font-size: clamp(13px, 2.8vw, 18px);
+            color: var(--info);
+            text-align: center;
+            flex-shrink: 0;
+            padding: 0 8px;
+        }
+
+        /* برای صفحه‌های خیلی کوچک (کمتر از 360px عرض) */
+        @media (max-width: 360px) {
+            button {
+                padding: 12px 24px;
+                min-width: 150px;
+                font-size: 15px;
+                letter-spacing: 0.5px;
+            }
+            .info {
+                font-size: 12px;
+                margin-top: 6px;
+            }
+            .canvas-wrapper {
+                margin-bottom: 8px;
+            }
+        }
+
+        /* برای صفحه‌های بزرگتر از 700px، اندازه ثابت */
+        @media (min-width: 720px) {
+            .canvas-wrapper {
+                width: 700px;
+                height: 400px;
+                aspect-ratio: auto;
+            }
+            button {
+                font-size: 22px;
+                padding: 16px 48px;
+            }
+            .info {
+                font-size: 18px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="canvas-wrapper">
+        <canvas id="circuitCanvas"></canvas>
+    </div>
+    <button id="switchBtn">🔆 روشن / خاموش</button>
+    <div class="info" id="statusText">مدار باز است – لامپ خاموش</div>
+
+    <script>
+        const canvas = document.getElementById('circuitCanvas');
+        const ctx = canvas.getContext('2d');
+        const btn = document.getElementById('switchBtn');
+        const statusText = document.getElementById('statusText');
+        const wrapper = document.querySelector('.canvas-wrapper');
+
+        // ابعاد مبنا (طراحی اصلی)
+        const BASE_W = 700;
+        const BASE_H = 400;
+
+        // وضعیت کلید
+        let switchClosed = false;
+
+        // الکترون‌ها
+        let electrons = [];
+        const electronCount = 26;
+        const electronSpeed = 2.5;
+
+        // مسیر بیضی (مختصات در فضای مبنا)
+        const path = {
+            centerX: 350,
+            centerY: 200,
+            radiusX: 220,
+            radiusY: 110,
+        };
+
+        // مختصات اجزا (در فضای مبنا)
+        const batteryPos = { x: 350, y: 310 };
+        const switchPos = { x: 580, y: 200 };
+        const resistorPos = { x: 350, y: 90 };
+        const ledPos = { x: 120, y: 200 };
+
+        // ========== مقداردهی الکترون‌ها ==========
+        function initElectrons() {
+            electrons = [];
+            for (let i = 0; i < electronCount; i++) {
+                let t = (i / electronCount) * Math.PI * 2;
+                let x = path.centerX + path.radiusX * Math.cos(t);
+                let y = path.centerY + path.radiusY * Math.sin(t);
+                electrons.push({ t: t, x: x, y: y });
+            }
+        }
+        initElectrons();
+
+        // ========== بروزرسانی الکترون‌ها ==========
+        function updateElectrons() {
+            if (!switchClosed) return;
+            for (let e of electrons) {
+                e.t += 0.02 * electronSpeed;
+                if (e.t > Math.PI * 2) e.t -= Math.PI * 2;
+                e.x = path.centerX + path.radiusX * Math.cos(e.t);
+                e.y = path.centerY + path.radiusY * Math.sin(e.t);
+            }
+        }
+
+        // ========== تنظیم اندازه بوم ==========
+        function resizeCanvas() {
+            const wrapperWidth = wrapper.clientWidth;
+            // روی موبایل wrapper عرضش 100% هست، روی دسکتاپ max 700px
+            const displayWidth = Math.min(wrapperWidth, BASE_W);
+            const displayHeight = displayWidth * (BASE_H / BASE_W);
+
+            // ابعاد واقعی پیکسلی بوم (برای وضوح روی صفحه‌های رتینا)
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = Math.round(displayWidth * dpr);
+            canvas.height = Math.round(displayHeight * dpr);
+
+            // مقیاس برای ترسیم
+            const scaleX = canvas.width / BASE_W;
+            const scaleY = canvas.height / BASE_H;
+
+            // ذخیره مقیاس برای استفاده در drawCircuit
+            canvas._scaleX = scaleX;
+            canvas._scaleY = scaleY;
+            canvas._dpr = dpr;
+        }
+
+        // ========== ترسیم مدار ==========
+        function drawCircuit() {
+            const scaleX = canvas._scaleX || 1;
+            const scaleY = canvas._scaleY || 1;
+            const dpr = canvas._dpr || 1;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.save();
+            // اعمال مقیاس (همه مختصات در فضای 700×400 نوشته شده)
+            ctx.scale(scaleX, scaleY);
+
+            // ----- سیم‌ها -----
+            ctx.beginPath();
+            ctx.strokeStyle = '#aaa';
+            ctx.lineWidth = 4;
+            ctx.moveTo(120, 200);
+            ctx.lineTo(250, 200);
+            ctx.lineTo(250, 90);
+            ctx.lineTo(350, 90);
+            ctx.lineTo(450, 90);
+            ctx.lineTo(450, 200);
+            ctx.lineTo(580, 200);
+            ctx.lineTo(450, 200);
+            ctx.lineTo(450, 310);
+            ctx.lineTo(350, 310);
+            ctx.lineTo(250, 310);
+            ctx.lineTo(250, 200);
+            ctx.lineTo(120, 200);
+            ctx.stroke();
+
+            // ----- باتری -----
+            ctx.fillStyle = '#2ecc71';
+            ctx.fillRect(335, 305, 30, 10);
+            ctx.fillStyle = '#e74c3c';
+            ctx.fillRect(335, 295, 30, 10);
+            ctx.fillStyle = 'white';
+            ctx.font = '14px Arial';
+            ctx.fillText('باتری 9V', 300, 340);
+
+            // ----- مقاومت (زیگزاگ) -----
+            ctx.beginPath();
+            ctx.strokeStyle = '#f39c12';
+            ctx.lineWidth = 3;
+            ctx.moveTo(350, 80);
+            for (let i = 0; i < 5; i++) {
+                ctx.lineTo(360 + i * 8, 70);
+                ctx.lineTo(368 + i * 8, 90);
+            }
+            ctx.stroke();
+            ctx.fillStyle = 'white';
+            ctx.fillText('R', 375, 110);
+
+            // ----- LED -----
+            let ledColor = switchClosed ? '#f1c40f' : '#7f8c8d';
+            ctx.beginPath();
+            ctx.arc(120, 200, 18, 0, Math.PI * 2);
+            ctx.fillStyle = ledColor;
+            ctx.fill();
+            if (switchClosed) {
+                ctx.save();
+                ctx.shadowColor = '#f1c40f';
+                ctx.shadowBlur = 25;
+                ctx.fill();
+                ctx.restore();
+            }
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 13px Arial';
+            ctx.fillText('LED', 95, 235);
+
+            // ----- کلید -----
+            ctx.beginPath();
+            ctx.strokeStyle = '#ddd';
+            ctx.lineWidth = 3;
+            ctx.moveTo(580, 180);
+            ctx.lineTo(580, 200);
+            ctx.moveTo(580, 200);
+            ctx.lineTo(580, 220);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.strokeStyle = switchClosed ? '#2ecc71' : '#e74c3c';
+            ctx.lineWidth = 4;
+            if (switchClosed) {
+                ctx.moveTo(575, 200);
+                ctx.lineTo(595, 200);
+            } else {
+                ctx.moveTo(575, 200);
+                ctx.lineTo(595, 180);
+            }
+            ctx.stroke();
+            ctx.fillStyle = 'white';
+            ctx.font = '12px Arial';
+            ctx.fillText('کلید', 570, 160);
+
+            // ----- الکترون‌ها (فقط مدار بسته) -----
+            if (switchClosed) {
+                for (let e of electrons) {
+                    ctx.beginPath();
+                    ctx.arc(e.x, e.y, 4, 0, 2 * Math.PI);
+                    ctx.fillStyle = '#3498db';
+                    ctx.fill();
+                    ctx.strokeStyle = '#2980b9';
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                }
+            }
+            ctx.restore();
+            statusText.textContent = switchClosed ?
+                'مدار بسته است – لامپ روشن ⚡' :
+                'مدار باز است – لامپ خاموش';
+        }
+        function animate() {
+            updateElectrons();
+            drawCircuit();
+            requestAnimationFrame(animate);
+        }
+        let debounceTimer = null;
+        btn.addEventListener('click', () => {
+            if (debounceTimer) return;
+            switchClosed = !switchClosed;
+            debounceTimer = setTimeout(() => { debounceTimer = null; }, 100);
+        });
+        btn.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            if (debounceTimer) return;
+            switchClosed = !switchClosed;
+            debounceTimer = setTimeout(() => { debounceTimer = null; }, 100);
+        });
+        function onResize() {
+            resizeCanvas();
+        }
+        window.addEventListener('resize', onResize);
+        window.addEventListener('orientationchange', () => {
+            setTimeout(onResize, 150);
+        });
+        resizeCanvas();
+        animate();
+    </script>
+</body>
+</html>
